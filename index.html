@@ -7,7 +7,9 @@
   <title>SHADOW BOXING - POSE TEST</title>
 
   <style>
-    * { box-sizing: border-box; }
+    * {
+      box-sizing: border-box;
+    }
 
     body {
       margin: 0;
@@ -63,7 +65,7 @@
       background: #08080d;
       border: 2px solid #ffcc55;
       color: #ffcc55;
-      font-size: 26px;
+      font-size: 28px;
       font-weight: bold;
       min-height: 75px;
     }
@@ -76,8 +78,13 @@
 
     .guide {
       color: #aaa;
-      line-height: 1.8;
+      line-height: 1.9;
       font-size: 14px;
+    }
+
+    .small {
+      color: #777;
+      font-size: 12px;
     }
   </style>
 </head>
@@ -87,6 +94,7 @@
   <p>AI POSE RECOGNITION TEST</p>
 
   <div class="panel">
+
     <video id="video" autoplay playsinline muted></video>
 
     <button id="start">카메라 및 AI 연결</button>
@@ -97,14 +105,20 @@
     <div id="pose">WAITING...</div>
 
     <div class="guide">
-      양손을 얼굴 앞으로 → GUARD<br>
-      왼팔을 뻗기 → LEFT JAB<br>
-      오른팔을 뻗기 → RIGHT STRAIGHT<br>
-      한쪽 손을 머리 위로 → UPPERCUT
+      <b>UPPERCUT</b> : 한쪽 손을 머리 위로 올리기<br>
+      <b>GUARD</b> : 양손을 얼굴 앞에서 가까이 모으기<br>
+      <b>JAB</b> : 한쪽 팔을 수평으로 쭉 뻗기<br>
+      <b>NEUTRAL</b> : 기본 자세
     </div>
+
+    <p class="small">
+      SHADOW BOXING CAMERA SYSTEM
+    </p>
+
   </div>
 
   <script type="module">
+
     import {
       PoseLandmarker,
       FilesetResolver
@@ -113,31 +127,55 @@
     const video = document.getElementById("video");
     const statusText = document.getElementById("status");
     const poseText = document.getElementById("pose");
+
     const startButton = document.getElementById("start");
     const stopButton = document.getElementById("stop");
 
     let stream = null;
     let poseLandmarker = null;
+
     let running = false;
     let lastVideoTime = -1;
 
     const MODEL_URL =
       "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
 
+
+    // 두 점 사이의 거리
+    function distance(a, b) {
+      return Math.hypot(
+        a.x - b.x,
+        a.y - b.y
+      );
+    }
+
+
+    // 관절 각도 계산
     function angle(a, b, c) {
-      const radians = Math.atan2(c.y - b.y, c.x - b.x) -
-                     Math.atan2(a.y - b.y, a.x - b.x);
+
+      const radians =
+        Math.atan2(c.y - b.y, c.x - b.x) -
+        Math.atan2(a.y - b.y, a.x - b.x);
 
       let degrees = Math.abs(radians * 180 / Math.PI);
-      if (degrees > 180) degrees = 360 - degrees;
+
+      if (degrees > 180) {
+        degrees = 360 - degrees;
+      }
+
       return degrees;
     }
 
+
+    // 관절이 제대로 인식되었는지 확인
     function visible(point) {
       return point && (point.visibility ?? 1) > 0.5;
     }
 
+
+    // AI 동작 판정
     function classifyPose(lm) {
+
       const nose = lm[0];
 
       const leftShoulder = lm[11];
@@ -150,21 +188,36 @@
       const rightWrist = lm[16];
 
       const required = [
-        nose, leftShoulder, rightShoulder,
-        leftElbow, rightElbow, leftWrist, rightWrist
+        nose,
+        leftShoulder,
+        rightShoulder,
+        leftElbow,
+        rightElbow,
+        leftWrist,
+        rightWrist
       ];
 
-      if (!required.every(visible)) return "NEUTRAL";
+      if (!required.every(visible)) {
+        return "NEUTRAL";
+      }
 
+
+      // 팔꿈치 각도
       const leftAngle = angle(
-        leftShoulder, leftElbow, leftWrist
+        leftShoulder,
+        leftElbow,
+        leftWrist
       );
 
       const rightAngle = angle(
-        rightShoulder, rightElbow, rightWrist
+        rightShoulder,
+        rightElbow,
+        rightWrist
       );
 
-      // 1. UPPERCUT: 한쪽 손이 머리 위로 올라감
+
+      // 1. UPPERCUT
+      // 한쪽 손목이 머리 위로 올라가면 인식
       if (
         leftWrist.y < nose.y - 0.10 ||
         rightWrist.y < nose.y - 0.10
@@ -172,41 +225,54 @@
         return "UPPERCUT";
       }
 
-      // 2. LEFT JAB: 왼팔이 거의 일자로 펴짐
+
+      // 2. GUARD
+      // 양손이 얼굴 앞에서 가까워지면 인식
+      const handsDistance = distance(
+        leftWrist,
+        rightWrist
+      );
+
+      const guardHeight =
+        leftWrist.y < leftShoulder.y + 0.25 &&
+        rightWrist.y < rightShoulder.y + 0.25;
+
       if (
-        leftAngle > 150 &&
-        leftWrist.y < leftShoulder.y + 0.18
+        handsDistance < 0.20 &&
+        guardHeight
       ) {
-        return "LEFT JAB";
-      }
-
-      // 3. RIGHT STRAIGHT: 오른팔이 거의 일자로 펴짐
-      if (
-        rightAngle > 150 &&
-        rightWrist.y < rightShoulder.y + 0.18
-      ) {
-        return "RIGHT STRAIGHT";
-      }
-
-      // 4. GUARD: 양손이 얼굴 앞쪽에 위치
-      const leftGuard =
-        leftWrist.y < leftShoulder.y + 0.08 &&
-        Math.abs(leftWrist.x - nose.x) < 0.28;
-
-      const rightGuard =
-        rightWrist.y < rightShoulder.y + 0.08 &&
-        Math.abs(rightWrist.x - nose.x) < 0.28;
-
-      if (leftGuard && rightGuard) {
         return "GUARD";
       }
 
+
+      // 3. JAB
+      // 왼팔 또는 오른팔 중 하나가
+      // 거의 수평으로 펴져 있으면 인식
+      const leftJab =
+        leftAngle > 150 &&
+        Math.abs(leftWrist.y - leftShoulder.y) < 0.20;
+
+      const rightJab =
+        rightAngle > 150 &&
+        Math.abs(rightWrist.y - rightShoulder.y) < 0.20;
+
+      if (leftJab || rightJab) {
+        return "JAB";
+      }
+
+
+      // 4. NEUTRAL
       return "NEUTRAL";
     }
 
+
+    // 카메라 및 AI 연결
     async function connect() {
+
       try {
+
         startButton.disabled = true;
+
         statusText.textContent = "카메라 연결 중...";
 
         stream = await navigator.mediaDevices.getUserMedia({
@@ -219,13 +285,17 @@
         });
 
         video.srcObject = stream;
+
         await video.play();
 
+
+        // MediaPipe 초기화
         statusText.textContent = "AI 모델 다운로드 중...";
 
         const vision = await FilesetResolver.forVisionTasks(
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
+
 
         poseLandmarker = await PoseLandmarker.createFromOptions(
           vision,
@@ -234,35 +304,47 @@
               modelAssetPath: MODEL_URL,
               delegate: "CPU"
             },
+
             runningMode: "VIDEO",
+
             numPoses: 1
           }
         );
 
+
         running = true;
+
         startButton.disabled = true;
         stopButton.disabled = false;
 
         statusText.textContent = "AI 동작 인식 작동 중!";
+
         detectLoop();
 
       } catch (error) {
+
         console.error(error);
+
         statusText.textContent =
           "오류: " + error.name + " / " + error.message;
 
-        startButton.disabled = false;
         stopCamera();
+
       }
+
     }
 
+
+    // 실시간 동작 인식
     function detectLoop() {
+
       if (!running) return;
 
       if (
         video.readyState >= 2 &&
         video.currentTime !== lastVideoTime
       ) {
+
         lastVideoTime = video.currentTime;
 
         const result = poseLandmarker.detectForVideo(
@@ -270,40 +352,72 @@
           performance.now()
         );
 
-        if (result.landmarks && result.landmarks.length > 0) {
-          const pose = classifyPose(result.landmarks[0]);
+
+        if (
+          result.landmarks &&
+          result.landmarks.length > 0
+        ) {
+
+          const pose = classifyPose(
+            result.landmarks[0]
+          );
+
           poseText.textContent = pose;
+
         } else {
+
           poseText.textContent = "NO PERSON DETECTED";
+
         }
+
       }
 
       requestAnimationFrame(detectLoop);
+
     }
 
+
+    // 카메라 종료
     function stopCamera() {
+
       running = false;
 
       if (stream) {
-        stream.getTracks().forEach(track => track.stop());
+
+        stream.getTracks().forEach(track => {
+          track.stop();
+        });
+
         stream = null;
+
       }
 
       video.srcObject = null;
 
       if (poseLandmarker) {
+
         poseLandmarker.close();
+
         poseLandmarker = null;
+
       }
 
+      lastVideoTime = -1;
+
       poseText.textContent = "WAITING...";
+
       stopButton.disabled = true;
       startButton.disabled = false;
+
       statusText.textContent = "연결이 종료되었습니다.";
+
     }
 
+
     startButton.addEventListener("click", connect);
+
     stopButton.addEventListener("click", stopCamera);
+
   </script>
 </body>
 </html>
