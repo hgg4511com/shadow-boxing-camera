@@ -1,0 +1,157 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SHADOW BOXING - CAMERA TEST</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #101018;
+      color: #fff;
+      font-family: Arial, sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 700px;
+      text-align: center;
+      border: 3px solid #45455f;
+      background: #1b1b29;
+      padding: 24px;
+      box-shadow: 8px 8px 0 #08080d;
+    }
+
+    h1 {
+      color: #ffcc55;
+      letter-spacing: 3px;
+      font-size: 30px;
+    }
+
+    .video-box {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #08080d;
+      border: 3px solid #666680;
+      margin: 20px 0;
+      overflow: hidden;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    button {
+      padding: 13px 22px;
+      margin: 6px;
+      border: 0;
+      background: #ffcc55;
+      color: #171717;
+      font-weight: bold;
+      font-size: 16px;
+      cursor: pointer;
+    }
+
+    button:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    #status {
+      margin-top: 18px;
+      color: #9cff9c;
+      min-height: 24px;
+      overflow-wrap: anywhere;
+    }
+
+    .notice {
+      color: #aaa;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="container">
+    <h1>SHADOW BOXING</h1>
+    <p>CAMERA SYSTEM TEST</p>
+
+    <div class="video-box">
+      <video id="video" autoplay playsinline muted></video>
+    </div>
+
+    <button id="start">카메라 연결</button>
+    <button id="stop" disabled>연결 종료</button>
+
+    <p id="status">카메라 연결을 기다리는 중...</p>
+    <p class="notice">
+      카메라 권한 요청이 나타나면 허용을 선택하세요.<br>
+      테스트가 끝나면 연결 종료를 눌러주세요.
+    </p>
+  </div>
+
+  <script>
+    const video = document.getElementById("video");
+    const statusText = document.getElementById("status");
+    const startButton = document.getElementById("start");
+    const stopButton = document.getElementById("stop");
+
+    let stream = null;
+
+    startButton.addEventListener("click", async () => {
+      try {
+        statusText.textContent = "카메라 연결 중...";
+
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error("이 브라우저에서 카메라 기능을 사용할 수 없습니다.");
+        }
+
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: "user",
+            width: { ideal: 640 },
+            height: { ideal: 480 }
+          },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        statusText.textContent = "CAMERA CONNECTED! 카메라 연결 성공!";
+        startButton.disabled = true;
+        stopButton.disabled = false;
+
+      } catch (error) {
+        statusText.textContent =
+          "연결 실패: " + error.name + " / " + error.message;
+        console.error(error);
+      }
+    });
+
+    stopButton.addEventListener("click", () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+        stream = null;
+      }
+
+      video.srcObject = null;
+      statusText.textContent = "카메라 연결이 종료되었습니다.";
+      startButton.disabled = false;
+      stopButton.disabled = true;
+    });
+  </script>
+</body>
+</html>
