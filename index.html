@@ -7,9 +7,7 @@
   <title>SHADOW BOXING - POSE TEST</title>
 
   <style>
-    * {
-      box-sizing: border-box;
-    }
+    * { box-sizing: border-box; }
 
     body {
       margin: 0;
@@ -82,16 +80,22 @@
       font-size: 14px;
     }
 
-    .small {
-      color: #777;
+    .debug {
+      margin-top: 15px;
+      padding: 12px;
+      background: #11111a;
+      color: #aaa;
       font-size: 12px;
+      line-height: 1.8;
+      text-align: left;
+      overflow-wrap: anywhere;
     }
   </style>
 </head>
 
 <body>
   <h1>SHADOW BOXING</h1>
-  <p>AI POSE RECOGNITION TEST</p>
+  <p>AI POSE RECOGNITION TEST 3.0</p>
 
   <div class="panel">
 
@@ -105,15 +109,15 @@
     <div id="pose">WAITING...</div>
 
     <div class="guide">
+      <b>GUARD</b> : 양손을 얼굴 앞에 두기<br>
+      <b>JAB</b> : 주먹을 카메라 방향으로 내밀기<br>
       <b>UPPERCUT</b> : 한쪽 손을 머리 위로 올리기<br>
-      <b>GUARD</b> : 양손을 얼굴 앞에서 가까이 모으기<br>
-      <b>JAB</b> : 한쪽 팔을 수평으로 쭉 뻗기<br>
-      <b>NEUTRAL</b> : 기본 자세
+      <b>NEUTRAL</b> : 기본 자세로 돌아오기
     </div>
 
-    <p class="small">
-      SHADOW BOXING CAMERA SYSTEM
-    </p>
+    <div class="debug" id="debug">
+      AI 분석 대기 중...
+    </div>
 
   </div>
 
@@ -127,21 +131,25 @@
     const video = document.getElementById("video");
     const statusText = document.getElementById("status");
     const poseText = document.getElementById("pose");
+    const debugText = document.getElementById("debug");
 
     const startButton = document.getElementById("start");
     const stopButton = document.getElementById("stop");
 
     let stream = null;
     let poseLandmarker = null;
-
     let running = false;
     let lastVideoTime = -1;
+
+    // 공격 중복 인식 방지
+    let actionReady = true;
+    let previousAction = "NEUTRAL";
 
     const MODEL_URL =
       "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
 
 
-    // 두 점 사이의 거리
+    // 두 점 사이 거리
     function distance(a, b) {
       return Math.hypot(
         a.x - b.x,
@@ -150,30 +158,14 @@
     }
 
 
-    // 관절 각도 계산
-    function angle(a, b, c) {
-
-      const radians =
-        Math.atan2(c.y - b.y, c.x - b.x) -
-        Math.atan2(a.y - b.y, a.x - b.x);
-
-      let degrees = Math.abs(radians * 180 / Math.PI);
-
-      if (degrees > 180) {
-        degrees = 360 - degrees;
-      }
-
-      return degrees;
+    // 관절의 신뢰도 확인
+    function visible(point, threshold = 0.25) {
+      return point &&
+        (point.visibility ?? 1) > threshold;
     }
 
 
-    // 관절이 제대로 인식되었는지 확인
-    function visible(point) {
-      return point && (point.visibility ?? 1) > 0.5;
-    }
-
-
-    // AI 동작 판정
+    // 동작 판정
     function classifyPose(lm) {
 
       const nose = lm[0];
@@ -181,88 +173,95 @@
       const leftShoulder = lm[11];
       const rightShoulder = lm[12];
 
-      const leftElbow = lm[13];
-      const rightElbow = lm[14];
-
       const leftWrist = lm[15];
       const rightWrist = lm[16];
+
+      const leftElbow = lm[13];
+      const rightElbow = lm[14];
 
       const required = [
         nose,
         leftShoulder,
         rightShoulder,
         leftElbow,
-        rightElbow,
-        leftWrist,
-        rightWrist
+        rightElbow
       ];
 
-      if (!required.every(visible)) {
-        return "NEUTRAL";
+      if (!required.every(p => visible(p))) {
+        return {
+          pose: "NEUTRAL",
+          detail: "관절 인식 대기"
+        };
       }
 
 
-      // 팔꿈치 각도
-      const leftAngle = angle(
-        leftShoulder,
-        leftElbow,
-        leftWrist
-      );
-
-      const rightAngle = angle(
-        rightShoulder,
-        rightElbow,
-        rightWrist
-      );
-
-
       // 1. UPPERCUT
-      // 한쪽 손목이 머리 위로 올라가면 인식
-      if (
-        leftWrist.y < nose.y - 0.10 ||
-        rightWrist.y < nose.y - 0.10
-      ) {
-        return "UPPERCUT";
+      // 손목이 머리보다 충분히 위에 위치
+      const uppercut =
+        (visible(leftWrist) &&
+         leftWrist.y < nose.y - 0.10) ||
+        (visible(rightWrist) &&
+         rightWrist.y < nose.y - 0.10);
+
+      if (uppercut) {
+        return {
+          pose: "UPPERCUT",
+          detail: "머리 위 손목 감지"
+        };
       }
 
 
       // 2. GUARD
-      // 양손이 얼굴 앞에서 가까워지면 인식
-      const handsDistance = distance(
-        leftWrist,
-        rightWrist
-      );
+      // 두 손이 얼굴 주변에 위치하는지 확인
+      const leftGuard =
+        visible(leftWrist) &&
+        leftWrist.y < leftShoulder.y + 0.18 &&
+        leftWrist.y > nose.y - 0.35 &&
+        Math.abs(leftWrist.x - nose.x) < 0.38;
 
-      const guardHeight =
-        leftWrist.y < leftShoulder.y + 0.25 &&
-        rightWrist.y < rightShoulder.y + 0.25;
+      const rightGuard =
+        visible(rightWrist) &&
+        rightWrist.y < rightShoulder.y + 0.18 &&
+        rightWrist.y > nose.y - 0.35 &&
+        Math.abs(rightWrist.x - nose.x) < 0.38;
 
-      if (
-        handsDistance < 0.20 &&
-        guardHeight
-      ) {
-        return "GUARD";
+      if (leftGuard && rightGuard) {
+        return {
+          pose: "GUARD",
+          detail: "양손 얼굴 주변 감지"
+        };
       }
 
 
       // 3. JAB
-      // 왼팔 또는 오른팔 중 하나가
-      // 거의 수평으로 펴져 있으면 인식
+      // 손목의 Z 좌표가 어깨보다 앞으로 나왔는지 확인
+      // MediaPipe에서는 카메라에 가까운 방향이
+      // 일반적으로 더 작은 Z 값으로 표현됨
+
       const leftJab =
-        leftAngle > 150 &&
-        Math.abs(leftWrist.y - leftShoulder.y) < 0.20;
+        visible(leftWrist) &&
+        leftWrist.z < leftShoulder.z - 0.12;
 
       const rightJab =
-        rightAngle > 150 &&
-        Math.abs(rightWrist.y - rightShoulder.y) < 0.20;
+        visible(rightWrist) &&
+        rightWrist.z < rightShoulder.z - 0.12;
 
       if (leftJab || rightJab) {
-        return "JAB";
+        return {
+          pose: "JAB",
+          detail: leftJab && rightJab
+            ? "양손 정면 돌출 감지"
+            : leftJab
+              ? "왼손 정면 돌출 감지"
+              : "오른손 정면 돌출 감지"
+        };
       }
 
 
-      // 4. NEUTRAL
-      return "NEUTRAL";
+      return {
+        pose: "NEUTRAL",
+        detail: "기본 자세"
+      };
     }
 
 
@@ -272,7 +271,6 @@
       try {
 
         startButton.disabled = true;
-
         statusText.textContent = "카메라 연결 중...";
 
         stream = await navigator.mediaDevices.getUserMedia({
@@ -285,17 +283,13 @@
         });
 
         video.srcObject = stream;
-
         await video.play();
 
-
-        // MediaPipe 초기화
         statusText.textContent = "AI 모델 다운로드 중...";
 
         const vision = await FilesetResolver.forVisionTasks(
           "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
         );
-
 
         poseLandmarker = await PoseLandmarker.createFromOptions(
           vision,
@@ -304,15 +298,14 @@
               modelAssetPath: MODEL_URL,
               delegate: "CPU"
             },
-
             runningMode: "VIDEO",
-
             numPoses: 1
           }
         );
 
-
         running = true;
+        actionReady = true;
+        previousAction = "NEUTRAL";
 
         startButton.disabled = true;
         stopButton.disabled = false;
@@ -331,11 +324,10 @@
         stopCamera();
 
       }
-
     }
 
 
-    // 실시간 동작 인식
+    // 실시간 인식
     function detectLoop() {
 
       if (!running) return;
@@ -352,17 +344,51 @@
           performance.now()
         );
 
-
         if (
           result.landmarks &&
           result.landmarks.length > 0
         ) {
 
-          const pose = classifyPose(
-            result.landmarks[0]
-          );
+          const lm = result.landmarks[0];
 
-          poseText.textContent = pose;
+          const detection = classifyPose(lm);
+
+          let currentPose = detection.pose;
+
+          // 공격 동작은 중립으로 돌아와야 다시 가능
+          if (
+            currentPose === "JAB" ||
+            currentPose === "UPPERCUT"
+          ) {
+
+            if (actionReady) {
+              poseText.textContent = currentPose;
+              actionReady = false;
+              previousAction = currentPose;
+            } else {
+              poseText.textContent =
+                "RETURN TO NEUTRAL";
+            }
+
+          } else if (currentPose === "NEUTRAL") {
+
+            actionReady = true;
+            previousAction = "NEUTRAL";
+            poseText.textContent = "NEUTRAL";
+
+          } else {
+
+            poseText.textContent = currentPose;
+
+          }
+
+          debugText.textContent =
+            "인식 결과: " + currentPose +
+            "\n상세 정보: " + detection.detail +
+            "\n왼손 Z: " +
+            (visible(lm[15]) ? lm[15].z.toFixed(3) : "미인식") +
+            "\n오른손 Z: " +
+            (visible(lm[16]) ? lm[16].z.toFixed(3) : "미인식");
 
         } else {
 
@@ -377,34 +403,29 @@
     }
 
 
-    // 카메라 종료
+    // 연결 종료
     function stopCamera() {
 
       running = false;
 
       if (stream) {
-
-        stream.getTracks().forEach(track => {
-          track.stop();
-        });
-
+        stream.getTracks().forEach(track => track.stop());
         stream = null;
-
       }
 
       video.srcObject = null;
 
       if (poseLandmarker) {
-
         poseLandmarker.close();
-
         poseLandmarker = null;
-
       }
 
       lastVideoTime = -1;
+      actionReady = true;
+      previousAction = "NEUTRAL";
 
       poseText.textContent = "WAITING...";
+      debugText.textContent = "AI 분석 대기 중...";
 
       stopButton.disabled = true;
       startButton.disabled = false;
@@ -415,7 +436,6 @@
 
 
     startButton.addEventListener("click", connect);
-
     stopButton.addEventListener("click", stopCamera);
 
   </script>
