@@ -104,15 +104,18 @@ function draw(lm){
  [0,11,12,13,14,15,16,23,24].forEach(i=>{if(!visible(lm[i]))return;ctx.fillStyle=(i===15||i===16)?"#ff5b5b":"#48d8ff";ctx.beginPath();ctx.arc(lm[i].x*canvas.width,lm[i].y*canvas.height,Math.max(5,canvas.width/110),0,Math.PI*2);ctx.fill();});
 }
 async function startCamera(){
- if(running||stream)return;
- const btn=document.getElementById("start");btn.disabled=true;setStatus("카메라를 연결하고 인식 모델을 불러오는 중...");
+ const btn=document.getElementById("start");
+ // 이미 카메라가 연결되어 있어도 버튼을 누르면 부모 전투 화면에 명시적인 시작 요청을 보냅니다.
+ send("SHADOW_BOXING_CONNECT_REQUEST");
+ if(running||stream){setStatus("카메라 연결 완료! 전투 화면에서 카운트다운을 준비합니다.");return;}
+ btn.disabled=true;setStatus("카메라를 연결하고 인식 모델을 불러오는 중...");
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error("HTTPS 페이지에서 접속해야 카메라를 사용할 수 있습니다.");
   stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:640},height:{ideal:480}},audio:false});
   video.srcObject=stream;await video.play();
   const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm");
   landmarker=await PoseLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:MODEL_URL,delegate:"GPU"},runningMode:"VIDEO",numPoses:1,minPoseDetectionConfidence:.55,minPosePresenceConfidence:.55,minTrackingConfidence:.55});
-  running=true;document.getElementById("stop").disabled=false;setStatus("연결 완료! 같은 창의 게임 화면에서 동작을 시험해 보세요.");send("SHADOW_BOXING_READY");loop();
+  running=true;btn.disabled=false;document.getElementById("stop").disabled=false;setStatus("연결 완료! 전투 화면에서 카메라 연결 버튼을 누르면 카운트다운이 시작됩니다.");send("SHADOW_BOXING_READY");loop();
  }catch(e){
   console.error(e);
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
