@@ -21,8 +21,8 @@ button:disabled{opacity:.45;cursor:not-allowed}
 <body>
 <main>
 <div class="video-wrap"><video id="video" autoplay playsinline muted></video><canvas id="overlay"></canvas></div>
-<div class="row"><button id="start">카메라 시작</button><button id="stop" disabled>카메라 종료</button></div>
-<div id="status" aria-live="polite">카메라 시작 버튼을 눌러 주세요.</div>
+<div class="row"><button id="start">카메라 연결</button><button id="stop" disabled>카메라 종료</button></div>
+<div id="status" aria-live="polite">카메라 연결 버튼을 눌러 주세요.</div>
 <div id="pose">NEUTRAL</div>
 <div class="tests"><div class="test" id="t-guard"></div><div class="test" id="t-jab"></div><div class="test" id="t-upper"></div></div>
 </main>
@@ -52,8 +52,11 @@ function classify(lm){
  if(![nose,ls,rs,le,re,lw,rw].every(visible))return "neutral";
  const sw=dist(ls,rs);if(sw<.05)return "neutral";
  if(rw.y<nose.y-sw*.34 || (rw.y<rs.y-sw*.18 && angle(rs,re,rw)>105))return "upper";
- const leftNear=dist(lw,nose)<sw*.72&&lw.y<nose.y+sw*.25;
- const rightNear=dist(rw,nose)<sw*.72&&rw.y<nose.y+sw*.25;
+ // 가드: 양손이 얼굴 주변에 모이면 인식하도록 기존보다 여유를 조금 줍니다.
+ // 단, 손이 어깨 아래로 많이 내려간 준비 자세는 가드로 분류하지 않습니다.
+ const shoulderY=(ls.y+rs.y)/2;
+ const leftNear=dist(lw,nose)<sw*.88&&lw.y<nose.y+sw*.38&&lw.y<shoulderY+sw*.12;
+ const rightNear=dist(rw,nose)<sw*.88&&rw.y<nose.y+sw*.38&&rw.y<shoulderY+sw*.12;
  if(leftNear&&rightNear)return "guard";
  // MediaPipe의 z는 카메라에 가까운 지점일수록 상대적으로 작아지는 경향을 이용
  const leftForward=(lw.z!==undefined&&ls.z!==undefined&&lw.z<ls.z-sw*.15);
