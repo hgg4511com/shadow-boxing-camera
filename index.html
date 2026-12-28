@@ -10,7 +10,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#
 main{width:100%;height:100%;margin:0;padding:0;background:#000;display:flex;flex-direction:column;gap:0}
 .video-wrap{position:relative;flex:1;min-height:0;width:100%;aspect-ratio:auto;max-height:none;background:#000;overflow:hidden}
 video{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;transform:scaleX(-1)}
-canvas{display:none}
+canvas{z-index:2}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover;transform:scaleX(-1);pointer-events:none}
 .row{height:54px;min-height:54px;display:flex;gap:10px;justify-content:center;align-items:center;margin:0;padding:7px;background:#10121d}
 button{padding:9px 18px;background:#f8d34e;border:2px solid white;color:#171717;font-weight:900;font-size:14px;cursor:pointer;box-shadow:3px 3px #000}
 button:disabled{opacity:.45;cursor:not-allowed}
@@ -94,10 +95,10 @@ function updatePose(raw){
 function draw(lm){
  canvas.width=video.videoWidth||640;canvas.height=video.videoHeight||480;ctx.clearRect(0,0,canvas.width,canvas.height);
  if(!lm)return;
- const links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24]];
- ctx.strokeStyle="#f8d34e";ctx.lineWidth=4;
+ const links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[0,11],[0,12]];
+ ctx.strokeStyle="#f8d34e";ctx.lineWidth=Math.max(3,canvas.width/180);ctx.lineCap="round";ctx.lineJoin="round";
  links.forEach(([a,b])=>{if(!visible(lm[a])||!visible(lm[b]))return;ctx.beginPath();ctx.moveTo(lm[a].x*canvas.width,lm[a].y*canvas.height);ctx.lineTo(lm[b].x*canvas.width,lm[b].y*canvas.height);ctx.stroke();});
- [0,11,12,13,14,15,16].forEach(i=>{if(!visible(lm[i]))return;ctx.fillStyle="#48d8ff";ctx.beginPath();ctx.arc(lm[i].x*canvas.width,lm[i].y*canvas.height,6,0,Math.PI*2);ctx.fill();});
+ [0,11,12,13,14,15,16,23,24].forEach(i=>{if(!visible(lm[i]))return;ctx.fillStyle=(i===15||i===16)?"#ff5b5b":"#48d8ff";ctx.beginPath();ctx.arc(lm[i].x*canvas.width,lm[i].y*canvas.height,Math.max(5,canvas.width/110),0,Math.PI*2);ctx.fill();});
 }
 async function startCamera(){
  if(running||stream)return;
@@ -134,7 +135,10 @@ function stopCamera(){
 }
 document.getElementById("start").addEventListener("click",startCamera);
 document.getElementById("stop").addEventListener("click",stopCamera);
-window.addEventListener("message",event=>{if(event.origin===parentOrigin&&event.data?.type==="SHADOW_BOXING_PARENT_STOP")stopCamera();});
+window.addEventListener("message",event=>{
+ if(event.origin===parentOrigin&&event.data?.type==="SHADOW_BOXING_PARENT_STOP")stopCamera();
+ // 화면 전환/재대전 메시지에는 반응하지 않습니다. 카메라 스트림은 종료 명령 전까지 유지됩니다.
+});
 window.addEventListener("beforeunload",()=>{if(stream)stream.getTracks().forEach(t=>t.stop());});
 if(!parentOrigin){setStatus("주의: 게임 창에서 열린 카메라 창이 아닙니다. 게임의 카메라 연결 버튼을 이용해 주세요.");}
 </script>
