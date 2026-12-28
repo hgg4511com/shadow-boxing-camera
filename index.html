@@ -5,35 +5,25 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SHADOW BOXING CAMERA</title>
 <style>
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+KR:wght@400;700;900&display=swap');
-*{box-sizing:border-box}body{margin:0;padding:20px;background:#10121d;color:#fff;font-family:'Noto Sans KR',sans-serif}
-main{max-width:900px;margin:auto;background:#202438;border:4px solid #596078;padding:18px;box-shadow:0 0 0 4px #080910}
-h1{font:20px 'Press Start 2P';line-height:1.7;color:#f8d34e;text-align:center}
-p{line-height:1.7;color:#dce2f2}.video-wrap{position:relative;background:#000;border:3px solid #77819d;aspect-ratio:4/3;max-height:65vh}
-video,canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;transform:scaleX(-1)}
-canvas{pointer-events:none}
-button{padding:13px 20px;background:#f8d34e;border:3px solid white;font-weight:900;font-size:16px;cursor:pointer;box-shadow:4px 4px #000}
-.row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:16px 0}
-#status{padding:12px;background:#151a2a;color:#f8d34e;font-weight:bold;min-height:48px}
-#pose{font:18px 'Press Start 2P';color:#f8d34e;text-align:center;margin:16px}
-.tests{display:flex;gap:8px;flex-wrap:wrap}.test{padding:9px;background:#252d43;border-left:4px solid #596078}.test.done{border-color:#55d68a;color:#8df5b5}
-.small{font-size:12px;color:#aab4cc}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;font-family:Arial,sans-serif}
+main{width:100%;height:100%;margin:0;padding:0;background:#000;display:flex;flex-direction:column;gap:0}
+.video-wrap{position:relative;flex:1;min-height:0;width:100%;aspect-ratio:auto;max-height:none;background:#000;overflow:hidden}
+video{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;transform:scaleX(-1)}
+canvas{display:none}
+.row{height:54px;min-height:54px;display:flex;gap:10px;justify-content:center;align-items:center;margin:0;padding:7px;background:#10121d}
+button{padding:9px 18px;background:#f8d34e;border:2px solid white;color:#171717;font-weight:900;font-size:14px;cursor:pointer;box-shadow:3px 3px #000}
+button:disabled{opacity:.45;cursor:not-allowed}
+#status,#pose,.tests,.small,h1,p{display:none}
 </style>
 </head>
 <body>
 <main>
-<h1>SHADOW BOXING<br>CAMERA</h1>
-<p>카메라 화면에서 동작을 인식합니다. 게임과 카메라를 한 창에서 함께 사용할 수 있습니다.</p>
 <div class="video-wrap"><video id="video" autoplay playsinline muted></video><canvas id="overlay"></canvas></div>
-<div id="status">카메라 시작 버튼을 눌러 주세요.</div>
-<div id="pose">NEUTRAL</div>
-<div class="tests">
- <div class="test" id="t-guard">가드: 대기</div>
- <div class="test" id="t-jab">잽: 대기</div>
- <div class="test" id="t-upper">어퍼컷: 대기</div>
-</div>
 <div class="row"><button id="start">카메라 시작</button><button id="stop" disabled>카메라 종료</button></div>
-<p class="small">상체와 양팔이 화면에 들어오게 하세요. 왼손 잽은 왼쪽 주먹을 카메라 쪽으로 뻗고, 오른손 어퍼컷은 오른손을 머리 위로 올려 주세요. 공격 후에는 준비 자세로 돌아와야 다시 공격할 수 있습니다.</p>
+<div id="status" aria-live="polite">카메라 시작 버튼을 눌러 주세요.</div>
+<div id="pose">NEUTRAL</div>
+<div class="tests"><div class="test" id="t-guard"></div><div class="test" id="t-jab"></div><div class="test" id="t-upper"></div></div>
 </main>
 <script type="module">
 import {FilesetResolver,PoseLandmarker} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.mjs";
@@ -60,14 +50,14 @@ function classify(lm){
  const nose=lm[0],ls=lm[11],rs=lm[12],le=lm[13],re=lm[14],lw=lm[15],rw=lm[16];
  if(![nose,ls,rs,le,re,lw,rw].every(visible))return "neutral";
  const sw=dist(ls,rs);if(sw<.05)return "neutral";
- if(rw.y<nose.y-sw*.55)return "upper";
+ if(rw.y<nose.y-sw*.34 || (rw.y<rs.y-sw*.18 && angle(rs,re,rw)>105))return "upper";
  const leftNear=dist(lw,nose)<sw*.72&&lw.y<nose.y+sw*.25;
  const rightNear=dist(rw,nose)<sw*.72&&rw.y<nose.y+sw*.25;
  if(leftNear&&rightNear)return "guard";
  // MediaPipe의 z는 카메라에 가까운 지점일수록 상대적으로 작아지는 경향을 이용
- const leftForward=(lw.z!==undefined&&ls.z!==undefined&&lw.z<ls.z-sw*.28);
+ const leftForward=(lw.z!==undefined&&ls.z!==undefined&&lw.z<ls.z-sw*.15);
  const rightForward=(rw.z!==undefined&&rs.z!==undefined&&rw.z<rs.z-sw*.28);
- const leftExtended=angle(ls,le,lw)>135;
+ const leftExtended=angle(ls,le,lw)>122;
  const rightExtended=angle(rs,re,rw)>135;
  if(leftForward&&leftExtended)return "jab";
  return "neutral";
@@ -110,6 +100,7 @@ function draw(lm){
  [0,11,12,13,14,15,16].forEach(i=>{if(!visible(lm[i]))return;ctx.fillStyle="#48d8ff";ctx.beginPath();ctx.arc(lm[i].x*canvas.width,lm[i].y*canvas.height,6,0,Math.PI*2);ctx.fill();});
 }
 async function startCamera(){
+ if(running||stream)return;
  const btn=document.getElementById("start");btn.disabled=true;setStatus("카메라를 연결하고 인식 모델을 불러오는 중...");
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw new Error("HTTPS 페이지에서 접속해야 카메라를 사용할 수 있습니다.");
@@ -118,7 +109,13 @@ async function startCamera(){
   const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm");
   landmarker=await PoseLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:MODEL_URL,delegate:"GPU"},runningMode:"VIDEO",numPoses:1,minPoseDetectionConfidence:.55,minPosePresenceConfidence:.55,minTrackingConfidence:.55});
   running=true;document.getElementById("stop").disabled=false;setStatus("연결 완료! 같은 창의 게임 화면에서 동작을 시험해 보세요.");send("SHADOW_BOXING_READY");loop();
- }catch(e){console.error(e);setStatus("연결 실패: "+e.message);btn.disabled=false;send("SHADOW_BOXING_ERROR",{message:e.message});}
+ }catch(e){
+  console.error(e);
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  video.srcObject=null;
+  if(landmarker){try{landmarker.close();}catch(_){}landmarker=null;}
+  setStatus("연결 실패: "+e.message);btn.disabled=false;send("SHADOW_BOXING_ERROR",{message:e.message});
+ }
 }
 function loop(){
  if(!running)return;
@@ -131,6 +128,7 @@ function loop(){
 function stopCamera(){
  running=false;if(raf)cancelAnimationFrame(raf);
  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+ if(landmarker){try{landmarker.close();}catch(e){}landmarker=null;}
  video.srcObject=null;setPose("neutral");document.getElementById("start").disabled=false;document.getElementById("stop").disabled=true;
  setStatus("카메라가 종료되었습니다.");send("SHADOW_BOXING_STOPPED");
 }
