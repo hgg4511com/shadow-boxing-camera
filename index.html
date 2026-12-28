@@ -1,679 +1,139 @@
-
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SHADOW BOXING - POSE TEST</title>
-
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-
-    body {
-      margin: 0;
-      padding: 20px;
-      min-height: 100vh;
-      background: #101018;
-      color: white;
-      font-family: Arial, sans-serif;
-      text-align: center;
-    }
-
-    h1 {
-      color: #ffcc55;
-      letter-spacing: 3px;
-    }
-
-    .panel {
-      max-width: 750px;
-      margin: 20px auto;
-      padding: 20px;
-      background: #1b1b29;
-      border: 3px solid #45455f;
-      box-shadow: 8px 8px 0 #08080d;
-    }
-
-    video {
-      display: block;
-      width: 100%;
-      max-height: 480px;
-      background: #08080d;
-      border: 3px solid #666680;
-      transform: scaleX(-1);
-    }
-
-    button {
-      margin: 12px 5px;
-      padding: 14px 25px;
-      border: none;
-      background: #ffcc55;
-      color: #171717;
-      font-weight: bold;
-      font-size: 16px;
-      cursor: pointer;
-    }
-
-    button:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-
-    #pose {
-      margin: 20px 0;
-      padding: 20px;
-      background: #08080d;
-      border: 2px solid #ffcc55;
-      color: #ffcc55;
-      font-size: 28px;
-      font-weight: bold;
-      min-height: 75px;
-    }
-
-    #status {
-      color: #9cff9c;
-      min-height: 24px;
-      overflow-wrap: anywhere;
-    }
-
-    .guide {
-      color: #aaa;
-      line-height: 1.9;
-      font-size: 14px;
-    }
-
-    .debug {
-      margin-top: 15px;
-      padding: 12px;
-      background: #11111a;
-      color: #aaa;
-      font-size: 12px;
-      line-height: 1.8;
-      text-align: left;
-      overflow-wrap: anywhere;
-      white-space: pre-line;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SHADOW BOXING CAMERA</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Noto+Sans+KR:wght@400;700;900&display=swap');
+*{box-sizing:border-box}body{margin:0;padding:20px;background:#10121d;color:#fff;font-family:'Noto Sans KR',sans-serif}
+main{max-width:900px;margin:auto;background:#202438;border:4px solid #596078;padding:18px;box-shadow:0 0 0 4px #080910}
+h1{font:20px 'Press Start 2P';line-height:1.7;color:#f8d34e;text-align:center}
+p{line-height:1.7;color:#dce2f2}.video-wrap{position:relative;background:#000;border:3px solid #77819d;aspect-ratio:4/3;max-height:65vh}
+video,canvas{position:absolute;width:100%;height:100%;inset:0;object-fit:cover;transform:scaleX(-1)}
+canvas{pointer-events:none}
+button{padding:13px 20px;background:#f8d34e;border:3px solid white;font-weight:900;font-size:16px;cursor:pointer;box-shadow:4px 4px #000}
+.row{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin:16px 0}
+#status{padding:12px;background:#151a2a;color:#f8d34e;font-weight:bold;min-height:48px}
+#pose{font:18px 'Press Start 2P';color:#f8d34e;text-align:center;margin:16px}
+.tests{display:flex;gap:8px;flex-wrap:wrap}.test{padding:9px;background:#252d43;border-left:4px solid #596078}.test.done{border-color:#55d68a;color:#8df5b5}
+.small{font-size:12px;color:#aab4cc}
+</style>
 </head>
-
 <body>
-
-  <h1>SHADOW BOXING</h1>
-  <p>AI POSE RECOGNITION TEST 4.0</p>
-
-  <div class="panel">
-
-    <video id="video" autoplay playsinline muted></video>
-
-    <button id="start">카메라 및 AI 연결</button>
-    <button id="stop" disabled>연결 종료</button>
-
-    <p id="status">시작 버튼을 눌러주세요.</p>
-
-    <div id="pose">WAITING...</div>
-
-    <div class="guide">
-      <b>GUARD</b> : 양손을 얼굴 앞에 모으기<br>
-      <b>JAB</b> : 주먹을 카메라 방향으로 내밀기<br>
-      <b>UPPERCUT</b> : 한쪽 손을 머리 위로 올리기<br>
-      <b>NEUTRAL</b> : 기본 자세로 돌아오기
-    </div>
-
-    <div class="debug" id="debug">
-      AI 분석 대기 중...
-    </div>
-
-  </div>
-
-  <script type="module">
-
-    import {
-      PoseLandmarker,
-      FilesetResolver
-    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
-
-
-    // ==================================
-    // 1. 기본 요소
-    // ==================================
-
-    const video = document.getElementById("video");
-    const statusText = document.getElementById("status");
-    const poseText = document.getElementById("pose");
-    const debugText = document.getElementById("debug");
-
-    const startButton = document.getElementById("start");
-    const stopButton = document.getElementById("stop");
-
-    let stream = null;
-    let poseLandmarker = null;
-
-    let running = false;
-    let lastVideoTime = -1;
-
-
-    // ==================================
-    // 2. 공격 모션 설정
-    // ==================================
-
-    const ATTACK_DURATION = 500;
-
-    let actionReady = true;
-
-    // 현재 유지 중인 공격
-    let activeAttack = "";
-
-    // 공격 모션 종료 시각
-    let attackDisplayUntil = 0;
-
-    // 공격 이후 중립 자세를 확인했는지
-    let neutralSeenDuringAttack = false;
-
-    // 마지막으로 표시한 동작
-    let displayedPose = "WAITING";
-
-
-    const MODEL_URL =
-      "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
-
-
-    // ==================================
-    // 3. 거리 계산
-    // ==================================
-
-    function distance(a, b) {
-
-      return Math.hypot(
-        a.x - b.x,
-        a.y - b.y
-      );
-
-    }
-
-
-    // ==================================
-    // 4. 관절 인식 신뢰도
-    // ==================================
-
-    function visible(point, threshold = 0.25) {
-
-      return point &&
-        (point.visibility ?? 1) > threshold;
-
-    }
-
-
-    // ==================================
-    // 5. 동작 판정
-    // ==================================
-
-    function classifyPose(lm) {
-
-      const nose = lm[0];
-
-      const leftShoulder = lm[11];
-      const rightShoulder = lm[12];
-
-      const leftElbow = lm[13];
-      const rightElbow = lm[14];
-
-      const leftWrist = lm[15];
-      const rightWrist = lm[16];
-
-
-      const required = [
-        nose,
-        leftShoulder,
-        rightShoulder,
-        leftElbow,
-        rightElbow
-      ];
-
-      if (!required.every(p => visible(p))) {
-
-        return {
-          pose: "NEUTRAL",
-          detail: "관절 인식 대기"
-        };
-
-      }
-
-
-      // ------------------------------
-      // UPPERCUT
-      // ------------------------------
-
-      const uppercut =
-        (visible(leftWrist) &&
-          leftWrist.y < nose.y - 0.10) ||
-
-        (visible(rightWrist) &&
-          rightWrist.y < nose.y - 0.10);
-
-      if (uppercut) {
-
-        return {
-          pose: "UPPERCUT",
-          detail: "머리 위 손목 감지"
-        };
-
-      }
-
-
-      // ------------------------------
-      // GUARD
-      // ------------------------------
-
-      const leftGuard =
-        visible(leftWrist) &&
-        leftWrist.y < leftShoulder.y + 0.18 &&
-        leftWrist.y > nose.y - 0.35 &&
-        Math.abs(leftWrist.x - nose.x) < 0.38;
-
-      const rightGuard =
-        visible(rightWrist) &&
-        rightWrist.y < rightShoulder.y + 0.18 &&
-        rightWrist.y > nose.y - 0.35 &&
-        Math.abs(rightWrist.x - nose.x) < 0.38;
-
-      if (leftGuard && rightGuard) {
-
-        return {
-          pose: "GUARD",
-          detail: "양손 얼굴 주변 감지"
-        };
-
-      }
-
-
-      // ------------------------------
-      // JAB
-      // ------------------------------
-
-      const leftJab =
-        visible(leftWrist) &&
-        leftWrist.z < leftShoulder.z - 0.12;
-
-      const rightJab =
-        visible(rightWrist) &&
-        rightWrist.z < rightShoulder.z - 0.12;
-
-      if (leftJab || rightJab) {
-
-        return {
-          pose: "JAB",
-          detail:
-            leftJab && rightJab
-              ? "양손 정면 돌출 감지"
-              : leftJab
-                ? "왼손 정면 돌출 감지"
-                : "오른손 정면 돌출 감지"
-        };
-
-      }
-
-
-      // ------------------------------
-      // NEUTRAL
-      // ------------------------------
-
-      return {
-        pose: "NEUTRAL",
-        detail: "기본 자세"
-      };
-
-    }
-
-
-    // ==================================
-    // 6. 공격 및 자세 상태 처리
-    // ==================================
-
-    function updatePose(currentPose, now) {
-
-      const isAttack =
-        currentPose === "JAB" ||
-        currentPose === "UPPERCUT";
-
-
-      // 공격 모션 유지 중
-      if (now < attackDisplayUntil) {
-
-        if (currentPose === "NEUTRAL") {
-
-          neutralSeenDuringAttack = true;
-
-        }
-
-        // 공격 모션은 0.5초 동안 고정
-        setDisplayedPose(activeAttack);
-
-        return;
-
-      }
-
-
-      // 공격 모션 종료 후
-      if (activeAttack !== "") {
-
-        activeAttack = "";
-        attackDisplayUntil = 0;
-
-      }
-
-
-      // 공격 이후 중립 자세 확인
-      if (
-        currentPose === "NEUTRAL" &&
-        !actionReady
-      ) {
-
-        actionReady = true;
-        neutralSeenDuringAttack = false;
-
-      }
-
-
-      // 새로운 공격
-      if (isAttack && actionReady) {
-
-        activeAttack = currentPose;
-
-        attackDisplayUntil =
-          now + ATTACK_DURATION;
-
-        actionReady = false;
-        neutralSeenDuringAttack = false;
-
-        setDisplayedPose(activeAttack);
-
-        return;
-
-      }
-
-
-      // 공격 준비가 되지 않은 상태에서
-      // 다시 공격을 시도하면 준비 자세 표시
-      if (isAttack && !actionReady) {
-
-        setDisplayedPose("NEUTRAL");
-
-        return;
-
-      }
-
-
-      // 가드와 준비 자세는 즉시 반영
-      setDisplayedPose(currentPose);
-
-    }
-
-
-    // ==================================
-    // 7. 화면 동작 표시
-    // ==================================
-
-    function setDisplayedPose(pose) {
-
-      displayedPose = pose;
-      poseText.textContent = pose;
-
-    }
-
-
-    // ==================================
-    // 8. AI 감지 반복
-    // ==================================
-
-    function detectLoop() {
-
-      if (!running) return;
-
-      if (
-        video.readyState >= 2 &&
-        video.currentTime !== lastVideoTime
-      ) {
-
-        lastVideoTime = video.currentTime;
-
-        const result = poseLandmarker.detectForVideo(
-          video,
-          performance.now()
-        );
-
-
-        if (
-          result.landmarks &&
-          result.landmarks.length > 0
-        ) {
-
-          const lm = result.landmarks[0];
-
-          const detection = classifyPose(lm);
-
-          const currentPose = detection.pose;
-
-          const now = performance.now();
-
-
-          // 동작 상태 업데이트
-          updatePose(currentPose, now);
-
-
-          // 디버그 정보
-          debugText.textContent =
-            "인식 결과: " + currentPose +
-            "\n표시 동작: " + displayedPose +
-            "\n상세 정보: " + detection.detail +
-            "\n공격 가능 여부: " +
-              (actionReady ? "가능" : "중립 복귀 필요") +
-            "\n왼손 Z: " +
-              (visible(lm[15])
-                ? lm[15].z.toFixed(3)
-                : "미인식") +
-            "\n오른손 Z: " +
-              (visible(lm[16])
-                ? lm[16].z.toFixed(3)
-                : "미인식");
-
-        } else {
-
-          poseText.textContent = "NO PERSON DETECTED";
-
-        }
-
-      }
-
-      requestAnimationFrame(detectLoop);
-
-    }
-
-
-    // ==================================
-    // 9. 카메라 연결
-    // ==================================
-
-    async function connect() {
-
-      try {
-
-        startButton.disabled = true;
-
-        statusText.textContent =
-          "카메라 연결 중...";
-
-
-        stream = await navigator.mediaDevices.getUserMedia({
-
-          video: {
-            facingMode: "user",
-            width: { ideal: 640 },
-            height: { ideal: 480 }
-          },
-
-          audio: false
-
-        });
-
-
-        video.srcObject = stream;
-
-        await video.play();
-
-
-        // MediaPipe 준비
-        statusText.textContent =
-          "AI 모델 다운로드 중...";
-
-
-        const vision = await FilesetResolver.forVisionTasks(
-
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
-
-        );
-
-
-        poseLandmarker =
-          await PoseLandmarker.createFromOptions(
-
-            vision,
-
-            {
-              baseOptions: {
-                modelAssetPath: MODEL_URL,
-                delegate: "CPU"
-              },
-
-              runningMode: "VIDEO",
-
-              numPoses: 1
-            }
-
-          );
-
-
-        // 상태 초기화
-        running = true;
-
-        lastVideoTime = -1;
-
-        actionReady = true;
-
-        activeAttack = "";
-
-        attackDisplayUntil = 0;
-
-        neutralSeenDuringAttack = false;
-
-        displayedPose = "WAITING";
-
-
-        startButton.disabled = true;
-        stopButton.disabled = false;
-
-
-        statusText.textContent =
-          "AI 동작 인식 작동 중!";
-
-
-        detectLoop();
-
-
-      } catch (error) {
-
-        console.error(error);
-
-        statusText.textContent =
-          "오류: " +
-          error.name + " / " +
-          error.message;
-
-        stopCamera();
-
-      }
-
-    }
-
-
-    // ==================================
-    // 10. 카메라 종료
-    // ==================================
-
-    function stopCamera() {
-
-      running = false;
-
-
-      if (stream) {
-
-        stream.getTracks().forEach(track => {
-          track.stop();
-        });
-
-        stream = null;
-
-      }
-
-
-      video.srcObject = null;
-
-
-      if (poseLandmarker) {
-
-        poseLandmarker.close();
-
-        poseLandmarker = null;
-
-      }
-
-
-      // 모든 상태 초기화
-      lastVideoTime = -1;
-
-      actionReady = true;
-
-      activeAttack = "";
-
-      attackDisplayUntil = 0;
-
-      neutralSeenDuringAttack = false;
-
-      displayedPose = "WAITING";
-
-
-      poseText.textContent = "WAITING...";
-
-      debugText.textContent =
-        "AI 분석 대기 중...";
-
-
-      stopButton.disabled = true;
-
-      startButton.disabled = false;
-
-
-      statusText.textContent =
-        "연결이 종료되었습니다.";
-
-    }
-
-
-    // ==================================
-    // 11. 버튼 이벤트
-    // ==================================
-
-    startButton.addEventListener(
-      "click",
-      connect
-    );
-
-    stopButton.addEventListener(
-      "click",
-      stopCamera
-    );
-
-  </script>
-
+<main>
+<h1>SHADOW BOXING<br>CAMERA</h1>
+<p>이 창은 카메라와 자세 인식만 담당합니다. 카메라를 시작한 뒤 게임 창으로 돌아가세요.</p>
+<div class="video-wrap"><video id="video" autoplay playsinline muted></video><canvas id="overlay"></canvas></div>
+<div id="status">카메라 시작 버튼을 눌러 주세요.</div>
+<div id="pose">NEUTRAL</div>
+<div class="tests">
+ <div class="test" id="t-guard">가드: 대기</div>
+ <div class="test" id="t-jab">잽: 대기</div>
+ <div class="test" id="t-upper">어퍼컷: 대기</div>
+</div>
+<div class="row"><button id="start">카메라 시작</button><button id="stop" disabled>카메라 종료</button></div>
+<p class="small">인식이 잘 되도록 상체 전체가 화면에 들어오게 하고, 잽은 주먹을 카메라 쪽으로 뻗어 주세요. 공격 후에는 준비 자세로 돌아와야 다시 공격할 수 있습니다.</p>
+</main>
+<script type="module">
+import {FilesetResolver,PoseLandmarker} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.mjs";
+const MODEL_URL="https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+const params=new URLSearchParams(location.search);
+const parentOrigin=params.get("parentOrigin");
+let stream=null,landmarker=null,running=false,raf=0,lastVideoTime=-1;
+let candidate="neutral",candidateSince=0,outputPose="neutral",attackLocked=false,attackUntil=0,neutralSince=0;
+const video=document.getElementById("video"),canvas=document.getElementById("overlay"),ctx=canvas.getContext("2d");
+function send(type,extra={}){if(window.opener&&!window.opener.closed&&parentOrigin){window.opener.postMessage({type,...extra},parentOrigin);}}
+function setStatus(s){document.getElementById("status").textContent=s;}
+function setPose(p){if(outputPose===p)return;outputPose=p;document.getElementById("pose").textContent=p.toUpperCase();send("SHADOW_BOXING_POSE",{pose:p});}
+function visible(p){return p&&(p.visibility===undefined||p.visibility>.45);}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y);}
+function angle(a,b,c){
+ const ab=Math.hypot(a.x-b.x,a.y-b.y),bc=Math.hypot(c.x-b.x,c.y-b.y),ac=Math.hypot(a.x-c.x,a.y-c.y);
+ if(!ab||!bc)return 0;const cos=Math.max(-1,Math.min(1,(ab*ab+bc*bc-ac*ac)/(2*ab*bc)));return Math.acos(cos)*180/Math.PI;
+}
+function classify(lm){
+ const nose=lm[0],ls=lm[11],rs=lm[12],le=lm[13],re=lm[14],lw=lm[15],rw=lm[16];
+ if(![nose,ls,rs,le,re,lw,rw].every(visible))return "neutral";
+ const sw=dist(ls,rs);if(sw<.05)return "neutral";
+ if(lw.y<nose.y-sw*.55||rw.y<nose.y-sw*.55)return "upper";
+ const leftNear=dist(lw,nose)<sw*.72&&lw.y<nose.y+sw*.25;
+ const rightNear=dist(rw,nose)<sw*.72&&rw.y<nose.y+sw*.25;
+ if(leftNear&&rightNear)return "guard";
+ // MediaPipe의 z는 카메라에 가까운 지점일수록 상대적으로 작아지는 경향을 이용
+ const leftForward=(lw.z!==undefined&&ls.z!==undefined&&lw.z<ls.z-sw*.28);
+ const rightForward=(rw.z!==undefined&&rs.z!==undefined&&rw.z<rs.z-sw*.28);
+ const leftExtended=angle(ls,le,lw)>135;
+ const rightExtended=angle(rs,re,rw)>135;
+ if((leftForward&&leftExtended)||(rightForward&&rightExtended))return "jab";
+ return "neutral";
+}
+function mark(p){
+ const el=document.getElementById("t-"+p);if(el){el.classList.add("done");el.textContent=(p==="guard"?"가드":p==="jab"?"잽":"어퍼컷")+": 인식 완료";}
+}
+function updatePose(raw){
+ const now=performance.now();
+ if(raw!==candidate){candidate=raw;candidateSince=now;}
+ const stable=now-candidateSince>=130;
+ if(!stable)return;
+ if(raw==="neutral"){
+  if(!neutralSince)neutralSince=now;
+  if(now-neutralSince>=250){
+   attackLocked=false;attackUntil=0;setPose("neutral");
+  }
+  return;
+ }
+ neutralSince=0;
+ if(raw==="guard"){
+  mark("guard");
+  if(now>=attackUntil)setPose("guard");
+  return;
+ }
+ if(raw==="jab"||raw==="upper"){
+  mark(raw);
+  if(!attackLocked){
+   attackLocked=true;attackUntil=now+500;setPose(raw);
+  }
+  // 잠금 중 같은 공격 자세를 계속 유지해도 재전송하거나 재공격하지 않음
+ }
+}
+function draw(lm){
+ canvas.width=video.videoWidth||640;canvas.height=video.videoHeight||480;ctx.clearRect(0,0,canvas.width,canvas.height);
+ if(!lm)return;
+ const links=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24]];
+ ctx.strokeStyle="#f8d34e";ctx.lineWidth=4;
+ links.forEach(([a,b])=>{if(!visible(lm[a])||!visible(lm[b]))return;ctx.beginPath();ctx.moveTo(lm[a].x*canvas.width,lm[a].y*canvas.height);ctx.lineTo(lm[b].x*canvas.width,lm[b].y*canvas.height);ctx.stroke();});
+ [0,11,12,13,14,15,16].forEach(i=>{if(!visible(lm[i]))return;ctx.fillStyle="#48d8ff";ctx.beginPath();ctx.arc(lm[i].x*canvas.width,lm[i].y*canvas.height,6,0,Math.PI*2);ctx.fill();});
+}
+async function startCamera(){
+ const btn=document.getElementById("start");btn.disabled=true;setStatus("카메라를 연결하고 인식 모델을 불러오는 중...");
+ try{
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error("HTTPS 페이지에서 접속해야 카메라를 사용할 수 있습니다.");
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:640},height:{ideal:480}},audio:false});
+  video.srcObject=stream;await video.play();
+  const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm");
+  landmarker=await PoseLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:MODEL_URL,delegate:"GPU"},runningMode:"VIDEO",numPoses:1,minPoseDetectionConfidence:.55,minPosePresenceConfidence:.55,minTrackingConfidence:.55});
+  running=true;document.getElementById("stop").disabled=false;setStatus("연결 완료! 게임 창으로 돌아가 동작을 시험해 보세요.");send("SHADOW_BOXING_READY");loop();
+ }catch(e){console.error(e);setStatus("연결 실패: "+e.message);btn.disabled=false;send("SHADOW_BOXING_ERROR",{message:e.message});}
+}
+function loop(){
+ if(!running)return;
+ if(video.readyState>=2&&video.currentTime!==lastVideoTime){
+  lastVideoTime=video.currentTime;const result=landmarker.detectForVideo(video,performance.now());const lm=result.landmarks?.[0];
+  if(lm){draw(lm);updatePose(classify(lm));}else{draw(null);updatePose("neutral");}
+ }
+ raf=requestAnimationFrame(loop);
+}
+function stopCamera(){
+ running=false;if(raf)cancelAnimationFrame(raf);
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+ video.srcObject=null;setPose("neutral");document.getElementById("start").disabled=false;document.getElementById("stop").disabled=true;
+ setStatus("카메라가 종료되었습니다.");send("SHADOW_BOXING_STOPPED");
+}
+document.getElementById("start").addEventListener("click",startCamera);
+document.getElementById("stop").addEventListener("click",stopCamera);
+window.addEventListener("beforeunload",()=>{if(stream)stream.getTracks().forEach(t=>t.stop());});
+if(!parentOrigin){setStatus("주의: 게임 창에서 열린 카메라 창이 아닙니다. 게임의 카메라 연결 버튼을 이용해 주세요.");}
+</script>
 </body>
 </html>
