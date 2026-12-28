@@ -23,7 +23,7 @@ button{padding:13px 20px;background:#f8d34e;border:3px solid white;font-weight:9
 <body>
 <main>
 <h1>SHADOW BOXING<br>CAMERA</h1>
-<p>이 창은 카메라와 자세 인식만 담당합니다. 카메라를 시작한 뒤 게임 창으로 돌아가세요.</p>
+<p>카메라 화면에서 동작을 인식합니다. 게임과 카메라를 한 창에서 함께 사용할 수 있습니다.</p>
 <div class="video-wrap"><video id="video" autoplay playsinline muted></video><canvas id="overlay"></canvas></div>
 <div id="status">카메라 시작 버튼을 눌러 주세요.</div>
 <div id="pose">NEUTRAL</div>
@@ -33,7 +33,7 @@ button{padding:13px 20px;background:#f8d34e;border:3px solid white;font-weight:9
  <div class="test" id="t-upper">어퍼컷: 대기</div>
 </div>
 <div class="row"><button id="start">카메라 시작</button><button id="stop" disabled>카메라 종료</button></div>
-<p class="small">인식이 잘 되도록 상체 전체가 화면에 들어오게 하고, 잽은 주먹을 카메라 쪽으로 뻗어 주세요. 공격 후에는 준비 자세로 돌아와야 다시 공격할 수 있습니다.</p>
+<p class="small">상체와 양팔이 화면에 들어오게 하세요. 왼손 잽은 왼쪽 주먹을 카메라 쪽으로 뻗고, 오른손 어퍼컷은 오른손을 머리 위로 올려 주세요. 공격 후에는 준비 자세로 돌아와야 다시 공격할 수 있습니다.</p>
 </main>
 <script type="module">
 import {FilesetResolver,PoseLandmarker} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/vision_bundle.mjs";
@@ -43,7 +43,11 @@ const parentOrigin=params.get("parentOrigin");
 let stream=null,landmarker=null,running=false,raf=0,lastVideoTime=-1;
 let candidate="neutral",candidateSince=0,outputPose="neutral",attackLocked=false,attackUntil=0,neutralSince=0;
 const video=document.getElementById("video"),canvas=document.getElementById("overlay"),ctx=canvas.getContext("2d");
-function send(type,extra={}){if(window.opener&&!window.opener.closed&&parentOrigin){window.opener.postMessage({type,...extra},parentOrigin);}}
+function send(type,extra={}){
+ const message={type,...extra};
+ if(parentOrigin&&window.parent!==window){window.parent.postMessage(message,parentOrigin);return;}
+ if(parentOrigin&&window.opener&&!window.opener.closed){window.opener.postMessage(message,parentOrigin);}
+}
 function setStatus(s){document.getElementById("status").textContent=s;}
 function setPose(p){if(outputPose===p)return;outputPose=p;document.getElementById("pose").textContent=p.toUpperCase();send("SHADOW_BOXING_POSE",{pose:p});}
 function visible(p){return p&&(p.visibility===undefined||p.visibility>.45);}
@@ -56,7 +60,7 @@ function classify(lm){
  const nose=lm[0],ls=lm[11],rs=lm[12],le=lm[13],re=lm[14],lw=lm[15],rw=lm[16];
  if(![nose,ls,rs,le,re,lw,rw].every(visible))return "neutral";
  const sw=dist(ls,rs);if(sw<.05)return "neutral";
- if(lw.y<nose.y-sw*.55||rw.y<nose.y-sw*.55)return "upper";
+ if(rw.y<nose.y-sw*.55)return "upper";
  const leftNear=dist(lw,nose)<sw*.72&&lw.y<nose.y+sw*.25;
  const rightNear=dist(rw,nose)<sw*.72&&rw.y<nose.y+sw*.25;
  if(leftNear&&rightNear)return "guard";
@@ -65,7 +69,7 @@ function classify(lm){
  const rightForward=(rw.z!==undefined&&rs.z!==undefined&&rw.z<rs.z-sw*.28);
  const leftExtended=angle(ls,le,lw)>135;
  const rightExtended=angle(rs,re,rw)>135;
- if((leftForward&&leftExtended)||(rightForward&&rightExtended))return "jab";
+ if(leftForward&&leftExtended)return "jab";
  return "neutral";
 }
 function mark(p){
@@ -113,7 +117,7 @@ async function startCamera(){
   video.srcObject=stream;await video.play();
   const vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm");
   landmarker=await PoseLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:MODEL_URL,delegate:"GPU"},runningMode:"VIDEO",numPoses:1,minPoseDetectionConfidence:.55,minPosePresenceConfidence:.55,minTrackingConfidence:.55});
-  running=true;document.getElementById("stop").disabled=false;setStatus("연결 완료! 게임 창으로 돌아가 동작을 시험해 보세요.");send("SHADOW_BOXING_READY");loop();
+  running=true;document.getElementById("stop").disabled=false;setStatus("연결 완료! 같은 창의 게임 화면에서 동작을 시험해 보세요.");send("SHADOW_BOXING_READY");loop();
  }catch(e){console.error(e);setStatus("연결 실패: "+e.message);btn.disabled=false;send("SHADOW_BOXING_ERROR",{message:e.message});}
 }
 function loop(){
